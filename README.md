@@ -77,6 +77,114 @@ Then run `git add data/coach.db` and `git commit`. Your `problems/*.py` files me
 
 `.env` (your API key) is in `.gitignore` and is never committed.
 
+## Forking it / starting from scratch
+
+The app works with no data at all. When `data/coach.db` and the files in
+`problems/` are missing, it creates them on first use. To start fresh, you only
+remove the previous owner's data. Keep `_template.py` and everything else.
+
+> **Before you share this repo:** a fork or clone includes the full Git history,
+> so it contains the owner's chat history, progress and solutions, even after
+> they're deleted in a later commit. To share the app *without* that history,
+> use option B.
+
+### Option A: fork on GitHub, then clear the data
+
+Use this when you're fine with the old history staying in the repo.
+
+1. Click **Fork** on GitHub. A private repo can only be forked by someone the
+   owner has added as a collaborator, and the fork stays private.
+2. Clone your fork:
+   `git clone https://github.com/<you>/leetcode-practice.git`, then `cd leetcode-practice`.
+3. Clear the previous owner's data and commit.
+
+   Windows (PowerShell):
+
+   ```powershell
+   Remove-Item data\coach.db -ErrorAction SilentlyContinue
+   Get-ChildItem problems\*.py | Remove-Item
+   git add -A
+   git commit -m "Start from scratch"
+   git push
+   ```
+
+   macOS / Linux:
+
+   ```bash
+   rm -f data/coach.db
+   rm -f problems/*.py
+   git add -A
+   git commit -m "Start from scratch"
+   git push
+   ```
+
+4. Follow **Setting up a new computer** above. Create your own `.env` with
+   *your own* Anthropic API key from
+   [console.anthropic.com → API Keys](https://console.anthropic.com/settings/keys).
+   Never reuse someone else's key.
+
+### Option B: a clean copy with no history (recommended for sharing)
+
+This makes a brand-new repo that contains only the app.
+
+1. Get the files without the history. Either:
+   - the owner sends a zip (on GitHub: **Code → Download ZIP**), or
+   - you clone it with `git clone --depth 1 https://github.com/<owner>/leetcode-practice.git`.
+2. In the folder, delete the old history and the old data, then start a new repo.
+
+   Windows (PowerShell):
+
+   ```powershell
+   Remove-Item -Recurse -Force .git -ErrorAction SilentlyContinue
+   Remove-Item data\coach.db -ErrorAction SilentlyContinue
+   Get-ChildItem problems\*.py | Remove-Item
+   git init -b master
+   git add -A
+   git commit -m "Start from scratch"
+   ```
+
+   macOS / Linux:
+
+   ```bash
+   rm -rf .git
+   rm -f data/coach.db
+   rm -f problems/*.py
+   git init -b master
+   git add -A
+   git commit -m "Start from scratch"
+   ```
+
+3. Create an **empty private** repo on GitHub with no README, .gitignore or
+   license, then connect it and push:
+
+   ```bash
+   git remote add origin https://github.com/<you>/leetcode-practice.git
+   git push -u origin master
+   ```
+
+   With the GitHub CLI you can do this in one step instead:
+   `gh repo create leetcode-practice --private --source . --remote origin --push`.
+4. Create your `.env` with your own API key and run the start script, as in
+   **Setting up a new computer**.
+
+### Clearing your own progress (same repo)
+
+To reset your own practice but keep the repo: stop the app, delete
+`data/coach.db`, and delete or move the files in `problems/` you no longer want.
+Then commit. Old versions stay in the Git history if you ever need them back.
+
+### What carries over and what doesn't
+
+| Kept | Removed by the steps above |
+| --- | --- |
+| The app (`app/`, `frontend/`), start scripts, tests | Chat history, stages, quiz answers, slips, check results (`data/coach.db`) |
+| `_template.py` (edit it to change the practice file layout) | Practice files (`problems/*.py`) |
+| `.env.example` | The cached LeetCode problem list (it's rebuilt automatically) |
+
+The patterns the next-problem suggestions build on start as *read/write
+pointers, set lookup, running max/min, climb-then-descend*. You can change them
+on the **Find problems** page.
+
 ## Features
 
 - **Find problems**:
