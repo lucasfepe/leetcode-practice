@@ -101,7 +101,9 @@ if (-not (Test-Path ".env")) {
     Write-Warning "Created .env from .env.example. Put your ANTHROPIC_API_KEY in it to turn the coach on."
 }
 
-Step "Starting on $Url (Ctrl+C to stop)"
+Step "Starting on $Url"
+try { $Host.UI.RawUI.WindowTitle = "LeetCode coach - keep this window open" } catch { }
+Write-Host "Keep this window open while you practise. Closing it stops the app (Ctrl+C also stops it)." -ForegroundColor Yellow
 Start-Job -ArgumentList $Url -ScriptBlock {
     param($u)
     for ($i = 0; $i -lt 60; $i++) {

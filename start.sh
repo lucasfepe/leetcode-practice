@@ -71,7 +71,8 @@ if [ ! -f .env ]; then
   echo "WARNING: Created .env from .env.example. Put your ANTHROPIC_API_KEY in it to turn the coach on."
 fi
 
-step "Starting on $URL (Ctrl+C to stop)"
+step "Starting on $URL"
+echo "Keep this terminal open while you practise. Closing it stops the app (Ctrl+C also stops it)."
 (
   for _ in $(seq 1 60); do
     if curl -fsS -m 1 "$URL/api/health" >/dev/null 2>&1; then open_url "$URL"; exit 0; fi
