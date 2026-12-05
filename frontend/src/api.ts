@@ -119,7 +119,43 @@ export interface PracticeState {
   slip_kinds: Record<string, string>;
   coach_error?: string | null;
   file_created?: boolean;
-  opened_in_vscode?: boolean;
+  file: PracticeFile | null;
+}
+
+export interface PracticeFile {
+  filename: string;
+  content: string;
+  updated_at: string;
+}
+
+export interface User {
+  id: number;
+  username: string;
+  email: string;
+  is_admin: boolean;
+  disabled: boolean;
+  has_password: boolean;
+  created_at: string;
+  password_set_at: string | null;
+  last_login_at: string | null;
+}
+
+export interface AdminUser extends User {
+  started: number;
+  solved: number;
+  invite_pending: boolean;
+}
+
+export interface InviteResult {
+  user: User;
+  invite_token: string;
+  invite_days: number;
+}
+
+export interface CheckRun {
+  events: unknown[];
+  stderr: string;
+  timed_out: boolean;
 }
 
 export interface MyProblem extends Progress {
@@ -156,22 +192,44 @@ export class ApiError extends Error {
   }
 }
 
+// Called when the server says the session is gone (401), so the app can show the sign-in page.
+let onSignedOut: () => void = () => undefined;
+export function setSignedOutHandler(fn: () => void) {
+  onSignedOut = fn;
+}
+
+// Views with unsaved work register a flusher; signing out waits for them first.
+const flushers = new Set<() => Promise<void>>();
+export function registerFlusher(fn: () => Promise<void>) {
+  flushers.add(fn);
+  return () => {
+    flushers.delete(fn);
+  };
+}
+export async function flushAll() {
+  await Promise.allSettled([...flushers].map((fn) => fn()));
+}
+
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   let resp: Response;
+  const headers: Record<string, string> = { "X-Requested-With": "coach" };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
   try {
     resp = await fetch(url, {
       method,
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      headers,
+      credentials: "same-origin",
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
-    throw new ApiError(0, "The app server is not running. Start it with start.ps1 or start.sh.");
+    throw new ApiError(0, "Can't reach the server. Check your connection and try again.");
   }
   const data = await resp.json().catch(() => null);
   if (!resp.ok) {
     let msg = `Request failed (${resp.status})`;
     if (data && typeof data.detail === "string") msg = data.detail;
     else if (data && Array.isArray(data.detail)) msg = data.detail.map((d: { msg: string }) => d.msg).join("; ");
+    if (resp.status === 401 && !url.startsWith("/api/auth/")) onSignedOut();
     throw new ApiError(resp.status, msg);
   }
   return data as T;
@@ -186,6 +244,7 @@ const q = (params: Record<string, string | number | boolean | undefined | null>)
 
 export const api = {
   health: () => request<{ coach_available: boolean; model: string; run_timeout: number }>("GET", "/api/health"),
+  authStatus: () => request<{ has_users: boolean }>("GET", "/api/auth/status"),
   tags: () => request<{ tags: Tag[]; source: string; error?: string }>("GET", "/api/tags"),
   problems: (p: { difficulty?: string; tag?: string; search?: string; skip?: number; limit?: number }) =>
     request<{ source: string; error: string | null; total: number; hidden_paid: number; questions: ProblemSummary[] }>(
@@ -206,14 +265,15 @@ export const api = {
   }) => request<PracticeState>("POST", "/api/problems/manual", body),
   myProblems: () => request<{ problems: MyProblem[] }>("GET", "/api/practice"),
   start: (slug: string) => request<PracticeState>("POST", `/api/practice/${encodeURIComponent(slug)}/start`),
-  open: (slug: string) =>
-    request<{ opened_in_vscode: boolean }>("POST", `/api/practice/${encodeURIComponent(slug)}/open`),
+  saveFile: (slug: string, content: string) =>
+    request<{ file: PracticeFile }>("PUT", `/api/practice/${encodeURIComponent(slug)}/file`, { content }),
   practice: (slug: string) => request<PracticeState>("GET", `/api/practice/${encodeURIComponent(slug)}`),
   updatePractice: (slug: string, body: { stage?: number; status?: string; pattern?: string }) =>
     request<PracticeState>("PATCH", `/api/practice/${encodeURIComponent(slug)}`, body),
   chat: (slug: string, text: string) =>
     request<PracticeState>("POST", `/api/practice/${encodeURIComponent(slug)}/chat`, { text }),
-  check: (slug: string) => request<PracticeState>("POST", `/api/practice/${encodeURIComponent(slug)}/check`),
+  check: (slug: string, content: string, run: CheckRun, review = true) =>
+    request<PracticeState>("POST", `/api/practice/${encodeURIComponent(slug)}/check`, { content, ...run, review }),
   answerQuiz: (id: number, question: number, option: number) =>
     request<{ answers: Record<string, number> }>("POST", `/api/quiz/${id}/answer`, { question, option }),
   submitQuiz: (id: number) => request<PracticeState>("POST", `/api/quiz/${id}/submit`),
@@ -225,4 +285,24 @@ export const api = {
     ),
   setLearned: (patterns: string[]) =>
     request<{ learned_patterns: string[] }>("PUT", "/api/settings/learned_patterns", { patterns }),
+
+  // accounts
+  me: () => request<{ user: User }>("GET", "/api/auth/me"),
+  login: (username: string, password: string) =>
+    request<{ user: User }>("POST", "/api/auth/login", { username, password }),
+  logout: () => request<{ ok: boolean }>("POST", "/api/auth/logout"),
+  inviteInfo: (token: string) =>
+    request<{ username: string; email: string; has_password: boolean }>("POST", "/api/auth/invite/check", { token }),
+  acceptInvite: (token: string, password: string) =>
+    request<{ user: User }>("POST", "/api/auth/invite/accept", { token, password }),
+
+  // admin
+  users: () => request<{ users: AdminUser[]; invite_days: number }>("GET", "/api/admin/users"),
+  createUser: (username: string, email: string, is_admin: boolean) =>
+    request<InviteResult>("POST", "/api/admin/users", { username, email, is_admin }),
+  newInvite: (id: number) => request<InviteResult>("POST", `/api/admin/users/${id}/invite`),
+  updateUser: (id: number, body: { disabled?: boolean; is_admin?: boolean }) =>
+    request<{ user: User }>("PATCH", `/api/admin/users/${id}`, body),
 };
+
+export const inviteLink = (token: string) => `${window.location.origin}/set-password#token=${token}`;

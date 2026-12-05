@@ -6,8 +6,6 @@ marker, log slips, record the pattern, and show a quiz.
 
 import hashlib
 import json
-import sqlite3
-from pathlib import Path
 
 import anthropic
 
@@ -162,7 +160,7 @@ class CoachError(Exception):
 def make_client() -> anthropic.Anthropic:
     key = config.api_key()
     if not key:
-        raise CoachUnavailable("The coach needs ANTHROPIC_API_KEY in your .env file (see .env.example).")
+        raise CoachUnavailable("The coach isn't set up on this server: ANTHROPIC_API_KEY is missing.")
     return anthropic.Anthropic(api_key=key)
 
 
@@ -190,17 +188,18 @@ def system_blocks(p: dict) -> list[dict]:
     ]
 
 
-def slip_summary(conn: sqlite3.Connection) -> str:
-    rows = conn.execute("SELECT kind, COUNT(*) AS n FROM slips GROUP BY kind ORDER BY n DESC").fetchall()
+def slip_summary(conn: db.Conn, user_id: int) -> str:
+    rows = conn.execute("SELECT kind, COUNT(*) AS n FROM slips WHERE user_id = ? GROUP BY kind ORDER BY n DESC",
+                        (user_id,)).fetchall()
     if not rows:
         return "none recorded yet"
     return ", ".join(f"{r['kind']} x{r['n']}" for r in rows)
 
 
-def failed_checks_in_a_row(conn: sqlite3.Connection, slug: str) -> int:
+def failed_checks_in_a_row(conn: db.Conn, user_id: int, slug: str) -> int:
     n = 0
-    for row in conn.execute("SELECT failed, errored, timed_out, result FROM checks WHERE slug = ? ORDER BY id DESC",
-                            (slug,)):
+    for row in conn.execute("SELECT result FROM checks WHERE user_id = ? AND slug = ? ORDER BY id DESC",
+                            (user_id, slug)).fetchall():
         if json.loads(row["result"]).get("all_passed"):
             break
         n += 1
@@ -211,14 +210,14 @@ def file_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
-def context_block(conn: sqlite3.Connection, slug: str, progress: dict, include_file: str | None) -> str:
+def context_block(conn: db.Conn, user_id: int, slug: str, progress: dict, include_file: str | None) -> str:
     stage = progress["stage"]
     lines = [
         "[App context]",
         f"Current stage: {stage}. {STAGES.get(stage, '')}",
         f"Pattern recorded so far: {progress.get('pattern') or 'none'}",
-        f"This learner's slips so far (all problems): {slip_summary(conn)}",
-        f"Failed checks in a row on this problem: {failed_checks_in_a_row(conn, slug)}",
+        f"This learner's slips so far (all problems): {slip_summary(conn, user_id)}",
+        f"Failed checks in a row on this problem: {failed_checks_in_a_row(conn, user_id, slug)}",
     ]
     if include_file is not None:
         lines.append(f"Their file {progress['file']} changed since you last saw it. Current contents:\n"
@@ -228,9 +227,10 @@ def context_block(conn: sqlite3.Connection, slug: str, progress: dict, include_f
 
 # ------------------------------------------------------------ history
 
-def load_history(conn: sqlite3.Connection, slug: str) -> list[dict]:
+def load_history(conn: db.Conn, user_id: int, slug: str) -> list[dict]:
     history: list[dict] = []
-    for row in conn.execute("SELECT role, api_content FROM messages WHERE slug = ? ORDER BY id", (slug,)):
+    for row in conn.execute("SELECT role, api_content FROM messages WHERE user_id = ? AND slug = ? ORDER BY id",
+                            (user_id, slug)).fetchall():
         content = json.loads(row["api_content"])
         if history and history[-1]["role"] == row["role"]:
             history[-1]["content"] = history[-1]["content"] + content
@@ -265,7 +265,8 @@ def validate_quiz(q: dict) -> str | None:
 
 
 def run_turn(
-    conn: sqlite3.Connection,
+    conn: db.Conn,
+    user_id: int,
     problem: dict,
     progress: dict,
     learner_text: str,
@@ -283,19 +284,19 @@ def run_turn(
 
     file_text = None
     new_hash = progress.get("last_file_hash")
-    path = config.ROOT / progress["file"]
-    if path.is_file():
-        current = path.read_text(encoding="utf-8", errors="replace")
+    saved = db.get_file(conn, user_id, slug)
+    if saved is not None:
+        current = saved["content"]
         h = file_hash(current)
         if h != progress.get("last_file_hash") and kind == "chat":
             file_text = current
         new_hash = h
 
     user_content = [
-        {"type": "text", "text": context_block(conn, slug, progress, file_text)},
+        {"type": "text", "text": context_block(conn, user_id, slug, progress, file_text)},
         {"type": "text", "text": learner_text},
     ]
-    history = load_history(conn, slug)
+    history = load_history(conn, user_id, slug)
     if history and history[-1]["role"] == "user":
         history[-1]["content"] = history[-1]["content"] + user_content
     else:
@@ -321,15 +322,15 @@ def run_turn(
                 **kwargs,
             )
         except anthropic.AuthenticationError as e:
-            raise CoachUnavailable("The API key in .env was rejected.") from e
+            raise CoachUnavailable("The server's Anthropic API key was rejected.") from e
         except anthropic.NotFoundError as e:
-            raise CoachError(f"Model '{config.COACH_MODEL}' was not found. Check COACH_MODEL in .env.") from e
+            raise CoachError(f"Model '{config.COACH_MODEL}' was not found. Check the COACH_MODEL setting.") from e
         except anthropic.RateLimitError as e:
             raise CoachError("The API is rate-limiting right now. Wait a moment and try again.") from e
         except anthropic.APIStatusError as e:
             raise CoachError(f"The API returned an error ({e.status_code}): {e.message}") from e
         except anthropic.APIConnectionError as e:
-            raise CoachError("Could not reach the Anthropic API. Check your internet connection.") from e
+            raise CoachError("Could not reach the Anthropic API. Try again in a moment.") from e
 
         if resp.stop_reason == "refusal":
             raise CoachError("The coach declined to answer that message. Try rephrasing it.")
@@ -357,22 +358,23 @@ def run_turn(
     # ---- the turn worked: save it
     saved_ids = []
     for m in pending:
-        cur = conn.execute(
-            "INSERT INTO messages(slug, role, kind, text, api_content, stage, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (slug, m["role"], m["kind"], m["text"], json.dumps(m["content"]), stage, db.now()),
+        msg_id = conn.insert(
+            "INSERT INTO messages(user_id, slug, role, kind, text, api_content, stage, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (user_id, slug, m["role"], m["kind"], m["text"], json.dumps(m["content"]), stage, db.now()),
         )
-        saved_ids.append(cur.lastrowid)
+        saved_ids.append(msg_id)
         if m.get("quiz"):
-            conn.execute("INSERT INTO quizzes(slug, message_id, payload, created_at) VALUES (?, ?, ?, ?)",
-                         (slug, cur.lastrowid, json.dumps(m["quiz"]), db.now()))
+            conn.execute("INSERT INTO quizzes(user_id, slug, message_id, payload, created_at) VALUES (?, ?, ?, ?, ?)",
+                         (user_id, slug, msg_id, json.dumps(m["quiz"]), db.now()))
     for s in effects["slips"]:
-        db.add_slip(conn, slug, s["kind"], s.get("detail"), "coach")
+        db.add_slip(conn, user_id, slug, s["kind"], s.get("detail"), "coach")
     updates: dict = {"last_file_hash": new_hash}
     if effects["stage"]:
         updates["stage"] = effects["stage"]
     if effects["pattern"]:
         updates["pattern"] = effects["pattern"]
-    db.update_progress(conn, slug, **updates)
+    db.update_progress(conn, user_id, slug, **updates)
     return {"message_ids": saved_ids, "effects": effects}
 
 

@@ -92,8 +92,9 @@ export default function FindView({ onStart }: { onStart: (slug: string) => void 
               {startBusy ? "Creating file…" : "Start practising"}
             </button>
             <p className="muted small">
-              Creates <code>problems/{preview.number ? preview.number.padStart(4, "0") : "custom"}_…py</code> (or
-              reuses it) and opens it in VS Code.
+              Creates your practice file{" "}
+              <code>{preview.number ? preview.number.padStart(4, "0") : "custom"}_…py</code> (or reuses it) and
+              opens it in the editor.
             </p>
           </section>
         )}

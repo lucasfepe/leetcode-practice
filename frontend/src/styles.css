@@ -123,18 +123,21 @@ table.list tbody tr { cursor: pointer; }
 .stages li.done { color: var(--good); border-color: #cde8d8; }
 .stages li.current { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 .stage-num { font-weight: 700; }
-.split { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 14px; }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 14px; }
 .chat, .sidepanel { background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
 .chat { display: flex; flex-direction: column; height: calc(100vh - 230px); min-height: 420px; }
 .messages { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
 .msg { max-width: 88%; padding: 8px 12px; border-radius: 10px; line-height: 1.45; }
 .msg.user { align-self: flex-end; background: var(--accent-soft); }
-.msg.user.check { background: #eef0f4; }
+.msg.user.kind-check { background: #eef0f4; }
 .msg.assistant { align-self: flex-start; background: #f7f8fa; border: 1px solid var(--line); }
 .hint { text-align: center; margin-top: 40px; }
 .quick { padding: 6px 12px 0; }
 .composer { display: flex; gap: 8px; padding: 10px 12px 12px; align-items: flex-end; }
-.sidepanel { padding: 10px 12px; height: calc(100vh - 230px); min-height: 420px; overflow-y: auto; }
+.sidepanel {
+  padding: 10px 12px; height: calc(100vh - 230px); min-height: 420px; overflow-y: auto;
+  display: flex; flex-direction: column;
+}
 .problem-panel, .check-panel { margin-top: 8px; }
 .md p { margin: 0 0 6px; }
 .md p:last-child { margin-bottom: 0; }
@@ -187,3 +190,26 @@ table.list tbody tr { cursor: pointer; }
   .practice { grid-template-columns: 1fr; }
   .stage-label { display: none; }
 }
+
+/* editor */
+.hidden { display: none; }
+.code-pane { flex: 1; min-height: 0; margin-top: 8px; display: flex; flex-direction: column; }
+.code-editor { flex: 1; min-height: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.code-editor .cm-editor { height: 100%; font-size: 13px; }
+.code-editor .cm-editor.cm-focused { outline: none; }
+.code-editor .cm-scroller { font-family: var(--mono); }
+.mono { font-family: var(--mono); font-size: 12.5px; }
+
+/* sign-in */
+.auth-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
+.auth-card { width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: 12px; }
+.auth-card form { display: flex; flex-direction: column; gap: 12px; }
+.auth-card label { display: flex; flex-direction: column; gap: 4px; font-weight: 500; }
+.auth-card p { margin: 0; }
+
+/* admin */
+.admin { max-width: 1100px; }
+table.users { width: 100%; border-collapse: collapse; margin-top: 8px; }
+table.users td, table.users th { padding: 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+table.users button.small { padding: 3px 8px; font-size: 12.5px; }
+.invite-box { border-color: var(--accent); background: var(--accent-soft); }

@@ -33,3 +33,10 @@ frontend/dist/
 data/*.db-journal
 data/*.db-wal
 data/*.db-shm
+
+# Pyodide runtime, copied from node_modules at build time
+frontend/public/pyodide/
+
+# Local development database
+data/local.db
+data/local.db-journal

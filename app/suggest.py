@@ -6,7 +6,6 @@ Score = topics you've practised less (bonus shrinks with each problem done)
 """
 
 import json
-import sqlite3
 from collections import Counter
 
 from . import db
@@ -31,16 +30,17 @@ CORE_TAGS = ["array", "two-pointers", "hash-table", "string", "sliding-window", 
 DIFFICULTY_BONUS = {"Easy": 0.6, "Medium": 0.4, "Hard": -1.0}
 
 
-def practised_tag_counts(conn: sqlite3.Connection) -> Counter:
+def practised_tag_counts(conn: db.Conn, user_id: int) -> Counter:
     counts: Counter = Counter()
-    rows = conn.execute("SELECT p.tags FROM progress pr JOIN problems p ON p.slug = pr.slug").fetchall()
+    rows = conn.execute("SELECT p.tags FROM progress pr JOIN problems p ON p.slug = pr.slug WHERE pr.user_id = ?",
+                        (user_id,)).fetchall()
     for row in rows:
         for t in json.loads(row["tags"] or "[]"):
             counts[t["slug"]] += 1
     return counts
 
 
-def refresh_candidates(conn: sqlite3.Connection, client: LeetCodeClient, learned: list[str]) -> str | None:
+def refresh_candidates(conn: db.Conn, client: LeetCodeClient, learned: list[str]) -> str | None:
     """Pull free Easy/Medium problems for core + learned-pattern tags into the catalog."""
     tags = list(CORE_TAGS)
     for pattern in learned:
@@ -55,10 +55,10 @@ def refresh_candidates(conn: sqlite3.Connection, client: LeetCodeClient, learned
     return None
 
 
-def suggest(conn: sqlite3.Connection, limit: int = 5) -> list[dict]:
-    learned = db.get_setting(conn, "learned_patterns") or []
-    practised = practised_tag_counts(conn)
-    started = {r["slug"] for r in conn.execute("SELECT slug FROM progress")}
+def suggest(conn: db.Conn, user_id: int, limit: int = 5) -> list[dict]:
+    learned = db.get_setting(conn, user_id, "learned_patterns") or []
+    practised = practised_tag_counts(conn, user_id)
+    started = {r["slug"] for r in conn.execute("SELECT slug FROM progress WHERE user_id = ?", (user_id,)).fetchall()}
 
     scored = []
     rows = conn.execute("SELECT * FROM problems WHERE paid_only = 0 AND source = 'leetcode'").fetchall()

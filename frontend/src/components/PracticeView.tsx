@@ -1,5 +1,7 @@
-import { KeyboardEvent, useEffect, useRef, useState } from "react";
-import { api, CheckResult, Message, MyProblem, PracticeState } from "../api";
+import { KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
+import { api, CheckResult, Message, MyProblem, PracticeState, registerFlusher } from "../api";
+import { runCheck, warmUp } from "../pyRunner";
+import CodeEditor from "./CodeEditor";
 import Markdown from "./Markdown";
 import QuizCard from "./QuizCard";
 import { Difficulty, ErrorBox, num, Spinner, StatusPill, Tags } from "./common";
@@ -8,15 +10,29 @@ interface Props {
   slug: string | null;
   onSelect: (slug: string) => void;
   onFind: () => void;
+  runTimeout: number;
 }
 
-export default function PracticeView({ slug, onSelect, onFind }: Props) {
+type Side = "code" | "problem" | "check";
+type SaveStatus = "saved" | "unsaved" | "saving" | "error";
+
+const AUTOSAVE_MS = 1200;
+
+export default function PracticeView({ slug, onSelect, onFind, runTimeout }: Props) {
   const [mine, setMine] = useState<MyProblem[]>([]);
   const [state, setState] = useState<PracticeState | null>(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<null | "chat" | "check">(null);
+  const [checkStatus, setCheckStatus] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [side, setSide] = useState<"problem" | "check">("problem");
+  const [side, setSide] = useState<Side>("code");
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved");
+
+  // The editor's current text and the last text the server has, for the open problem.
+  const fileSlug = useRef<string | null>(null);
+  const code = useRef("");
+  const saved = useRef("");
+  const saveTimer = useRef<number | undefined>(undefined);
 
   const refreshList = () =>
     api
@@ -24,26 +40,74 @@ export default function PracticeView({ slug, onSelect, onFind }: Props) {
       .then((r) => setMine(r.problems))
       .catch(() => undefined);
 
-  useEffect(() => {
-    refreshList();
+  // Saves run one after another, so an older save can never land after a newer one.
+  const saveChain = useRef<Promise<void>>(Promise.resolve());
+
+  const flushSave = useCallback(() => {
+    window.clearTimeout(saveTimer.current);
+    const target = fileSlug.current;
+    const text = code.current;
+    const job = saveChain.current.then(async () => {
+      if (!target || (fileSlug.current === target && text === saved.current)) return;
+      if (fileSlug.current === target) setSaveStatus("saving");
+      try {
+        await api.saveFile(target, text);
+        if (fileSlug.current === target) {
+          saved.current = text;
+          setSaveStatus(code.current === text ? "saved" : "unsaved");
+        }
+      } catch (e) {
+        if (fileSlug.current === target) setSaveStatus("error");
+        throw e;
+      }
+    });
+    saveChain.current = job.catch(() => undefined);
+    return job;
   }, []);
 
   useEffect(() => {
+    refreshList();
+    warmUp();
+    const beforeUnload = (e: BeforeUnloadEvent) => {
+      if (code.current !== saved.current) e.preventDefault();
+    };
+    window.addEventListener("beforeunload", beforeUnload);
+    const unregister = registerFlusher(flushSave); // sign-out waits for this
+    return () => {
+      window.removeEventListener("beforeunload", beforeUnload);
+      unregister();
+      flushSave().catch(() => undefined);
+    };
+  }, [flushSave]);
+
+  useEffect(() => {
     if (!slug) return;
+    flushSave().catch(() => undefined);
+    fileSlug.current = null;
     setLoading(true);
     setError(null);
     api
       .practice(slug)
       .then((s) => {
+        code.current = saved.current = s.file?.content ?? "";
+        fileSlug.current = s.problem.slug;
+        setSaveStatus("saved");
         setState(s);
-        setSide(s.last_check ? "check" : "problem");
+        setSide("code");
       })
       .catch((e: Error) => {
         setState(null);
         setError(e.message);
       })
       .finally(() => setLoading(false));
-  }, [slug]);
+  }, [slug, flushSave]);
+
+  const onEdit = (text: string) => {
+    code.current = text;
+    setSaveStatus("unsaved");
+    window.clearTimeout(saveTimer.current);
+    saveTimer.current = window.setTimeout(() => flushSave().catch(() => undefined), AUTOSAVE_MS);
+  };
 
   const apply = (s: PracticeState) => {
     setState(s);
@@ -64,7 +128,26 @@ export default function PracticeView({ slug, onSelect, onFind }: Props) {
       return false;
     } finally {
       setBusy(null);
+      setCheckStatus("");
     }
+  };
+
+  const check = (s: PracticeState) =>
+    run("check", async () => {
+      const text = code.current;
+      await flushSave();
+      const result = await runCheck(s.progress.file, text, runTimeout, setCheckStatus);
+      setCheckStatus("Asking the coach for a review…");
+      return api.check(s.problem.slug, text, result);
+    });
+
+  const download = (s: PracticeState) => {
+    const blob = new Blob([code.current], { type: "text/x-python" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = s.progress.file;
+    a.click();
+    URL.revokeObjectURL(a.href);
   };
 
   if (!slug && mine.length === 0) {
@@ -109,13 +192,10 @@ export default function PracticeView({ slug, onSelect, onFind }: Props) {
             <Header
               state={state}
               busy={busy}
-              onCheck={() => run("check", () => api.check(state.problem.slug))}
+              saveStatus={saveStatus}
+              onCheck={() => check(state)}
               onUpdate={(body) => run("chat", () => api.updatePractice(state.problem.slug, body))}
-              onOpen={() =>
-                api
-                  .open(state.problem.slug)
-                  .then((r) => !r.opened_in_vscode && setError("Couldn't run `code`. Is VS Code's command on PATH?"))
-              }
+              onDownload={() => download(state)}
             />
             <StageBar
               stages={state.stages}
@@ -126,11 +206,20 @@ export default function PracticeView({ slug, onSelect, onFind }: Props) {
               <Chat
                 state={state}
                 busy={busy}
-                onSend={(text) => run("chat", () => api.chat(state.problem.slug, text))}
+                busyLabel={checkStatus}
+                onSend={(text) =>
+                  run("chat", async () => {
+                    await flushSave(); // the coach sees the latest version of the file
+                    return api.chat(state.problem.slug, text);
+                  })
+                }
                 onQuizSubmit={(id) => run("chat", () => api.submitQuiz(id))}
               />
               <div className="sidepanel">
                 <div className="row gap">
+                  <button className={side === "code" ? "tab active" : "tab"} onClick={() => setSide("code")}>
+                    Code
+                  </button>
                   <button className={side === "problem" ? "tab active" : "tab"} onClick={() => setSide("problem")}>
                     Problem
                   </button>
@@ -138,9 +227,16 @@ export default function PracticeView({ slug, onSelect, onFind }: Props) {
                     Check results
                   </button>
                 </div>
-                {side === "problem" ? (
-                  <ProblemPanel state={state} />
-                ) : (
+                <div className={side === "code" ? "code-pane" : "hidden"}>
+                  <CodeEditor
+                    key={state.problem.slug}
+                    initial={code.current}
+                    onChange={onEdit}
+                    onSaveShortcut={() => flushSave().catch((e: Error) => setError(e.message))}
+                  />
+                </div>
+                {side === "problem" && <ProblemPanel state={state} />}
+                {side === "check" && (
                   <CheckPanel result={state.last_check?.result ?? null} at={state.last_check?.created_at} />
                 )}
               </div>
@@ -152,17 +248,26 @@ export default function PracticeView({ slug, onSelect, onFind }: Props) {
   );
 }
 
+const SAVE_LABEL: Record<SaveStatus, string> = {
+  saved: "saved",
+  unsaved: "editing…",
+  saving: "saving…",
+  error: "not saved: check your connection",
+};
+
 function Header({
   state,
   busy,
+  saveStatus,
   onCheck,
-  onOpen,
+  onDownload,
   onUpdate,
 }: {
   state: PracticeState;
   busy: null | "chat" | "check";
+  saveStatus: SaveStatus;
   onCheck: () => void;
-  onOpen: () => void;
+  onDownload: () => void;
   onUpdate: (b: { status?: string; pattern?: string }) => void;
 }) {
   const { problem: p, progress: pr } = state;
@@ -180,6 +285,7 @@ function Header({
           <Difficulty value={p.difficulty} />
           <Tags tags={p.tags} />
           <code className="muted">{pr.file}</code>
+          <span className={saveStatus === "error" ? "warn-text" : "muted"}>{SAVE_LABEL[saveStatus]}</span>
           <StatusPill status={pr.status} />
           <span className="muted">{pr.attempts} checks</span>
           <label className="muted">
@@ -195,7 +301,9 @@ function Header({
         </div>
       </div>
       <div className="row gap">
-        <button onClick={onOpen}>Open in VS Code</button>
+        <button onClick={onDownload} title="Download your .py file">
+          Download .py
+        </button>
         <button
           className="link small"
           onClick={() => onUpdate({ status: pr.status === "solved" ? "in_progress" : "solved" })}
@@ -244,11 +352,13 @@ const QUICK = [
 function Chat({
   state,
   busy,
+  busyLabel,
   onSend,
   onQuizSubmit,
 }: {
   state: PracticeState;
   busy: null | "chat" | "check";
+  busyLabel: string;
   onSend: (text: string) => Promise<boolean>;
   onQuizSubmit: (quizId: number) => Promise<boolean>;
 }) {
@@ -283,7 +393,7 @@ function Chat({
         ))}
         {busy && (
           <div className="msg assistant">
-            <Spinner label={busy === "check" ? "Running your file and asking for a review…" : "Coach is thinking…"} />
+            <Spinner label={busy === "check" ? busyLabel || "Checking your file…" : "Coach is thinking…"} />
           </div>
         )}
         <div ref={endRef} />
@@ -322,7 +432,7 @@ function ChatMessage({
 }) {
   if (m.role === "user") {
     return (
-      <div className={`msg user ${m.kind}`}>
+      <div className={`msg user kind-${m.kind}`}>
         {m.kind === "check" ? <b>✓ {m.text}</b> : <Markdown text={m.text} />}
       </div>
     );
@@ -376,7 +486,7 @@ function ProblemPanel({ state }: { state: PracticeState }) {
 }
 
 function CheckPanel({ result, at }: { result: CheckResult | null; at?: string }) {
-  if (!result) return <p className="muted">Click “Check my file” to run your asserts.</p>;
+  if (!result) return <p className="muted">Click “Check my file” to run your asserts in the browser.</p>;
   return (
     <div className="check-panel">
       <div className={`check-summary ${result.all_passed ? "ok" : "bad"}`}>

@@ -2,7 +2,7 @@
 
 from types import SimpleNamespace
 
-from app import coach, db
+from app import auth, coach, db
 
 
 def test_validate_quiz_needs_five_options():
@@ -50,41 +50,39 @@ class FakeClient:
         return SimpleNamespace(stop_reason="end_turn", content=[FakeBlock(type="text", text="What is write?")])
 
 
-def test_run_turn_saves_messages_and_effects(tmp_path, monkeypatch):
-    dbfile = tmp_path / "t.db"
-    monkeypatch.setattr(db.config, "DB_PATH", dbfile)
-    monkeypatch.setattr(coach.config, "ROOT", tmp_path)
-    db.init()
+def test_run_turn_saves_messages_and_effects(fresh_db):
     with db.connect() as conn:
+        uid = auth.create_user(conn, "learner", "l@example.com")["id"]
         db.upsert_problem_detail(conn, {"slug": "p", "number": "1", "title": "P", "statement": "s", "tags": []})
-        pr = db.ensure_progress(conn, "p", "problems/0001_p.py")
+        db.create_file(conn, uid, "p", "0001_p.py", "class Solution: pass")
+        pr = db.ensure_progress(conn, uid, "p", "0001_p.py")
         client = FakeClient()
-        coach.run_turn(conn, db.get_problem(conn, "p"), pr, "I did it", "I did it", client=client)
+        coach.run_turn(conn, uid, db.get_problem(conn, "p"), pr, "I did it", "I did it", client=client)
         rows = conn.execute("SELECT role, kind, text FROM messages ORDER BY id").fetchall()
         assert [(r["role"], r["kind"]) for r in rows] == [
             ("user", "chat"), ("assistant", "chat"), ("user", "tool_result"), ("assistant", "chat")]
-        assert db.get_progress(conn, "p")["stage"] == 2
+        assert db.get_progress(conn, uid, "p")["stage"] == 2
         assert conn.execute("SELECT kind FROM slips").fetchone()["kind"] == "java_syntax"
+        # the first request showed the coach the saved file
+        assert "class Solution: pass" in client.calls[0]["messages"][-1]["content"][0]["text"]
         # second request replays the tool results right after the tool calls
         second = client.calls[1]["messages"]
         assert second[-1]["content"][0]["type"] == "tool_result"
         assert client.calls[0]["fallbacks"] == "default"
 
 
-def test_failed_turn_saves_nothing(tmp_path, monkeypatch):
-    monkeypatch.setattr(db.config, "DB_PATH", tmp_path / "t.db")
-    monkeypatch.setattr(coach.config, "ROOT", tmp_path)
-    db.init()
+def test_failed_turn_saves_nothing(fresh_db):
 
     class Boom:
         beta = SimpleNamespace(messages=SimpleNamespace(
             create=lambda **k: SimpleNamespace(stop_reason="refusal", content=[])))
 
     with db.connect() as conn:
+        uid = auth.create_user(conn, "learner", "l@example.com")["id"]
         db.upsert_problem_detail(conn, {"slug": "p", "number": "1", "title": "P", "statement": "s", "tags": []})
-        pr = db.ensure_progress(conn, "p", "problems/0001_p.py")
+        pr = db.ensure_progress(conn, uid, "p", "0001_p.py")
         try:
-            coach.run_turn(conn, db.get_problem(conn, "p"), pr, "hi", "hi", client=Boom())
+            coach.run_turn(conn, uid, db.get_problem(conn, "p"), pr, "hi", "hi", client=Boom())
         except coach.CoachError:
             pass
         assert conn.execute("SELECT COUNT(*) FROM messages").fetchone()[0] == 0

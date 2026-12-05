@@ -6,8 +6,6 @@ The method stub only contains `pass`: this module never writes solution code.
 import ast
 import json
 import re
-import shutil
-import subprocess
 import textwrap
 from itertools import zip_longest
 from pathlib import Path
@@ -54,7 +52,7 @@ def snake_case(text: str) -> str:
 def practice_filename(number: str | None, slug: str) -> str:
     name = snake_case(slug)
     if number and str(number).isdigit():
-        return f"{int(number):04d}_{name}.py"
+        return f"{int(number):04d}_{name.removeprefix('custom_')}.py"
     if name.startswith("custom_"):
         return f"{name}.py"
     return f"custom_{name}.py"
@@ -338,27 +336,7 @@ def render_practice_file(problem: dict, template_text: str | None) -> str:
     return f'"""{doc}"""\n\n\n{stub}\n\n' + "\n".join(cleaned) + "\n"
 
 
-def create_practice_file(problem: dict, problems_dir: Path, template_path: Path) -> tuple[Path, bool]:
-    """Write the file unless it already exists. Returns (path, created)."""
-    problems_dir.mkdir(parents=True, exist_ok=True)
-    path = problems_dir / practice_filename(problem.get("number"), problem["slug"])
-    if path.exists():
-        return path, False
+def practice_file(problem: dict, template_path: Path) -> tuple[str, str]:
+    """The practice file's name and starting content for a problem."""
     template_text = template_path.read_text(encoding="utf-8") if template_path.exists() else None
-    path.write_text(render_practice_file(problem, template_text), encoding="utf-8", newline="\n")
-    return path, True
-
-
-def open_in_vscode(path: Path) -> bool:
-    from . import config
-
-    if not config.OPEN_VSCODE:
-        return False
-    exe = shutil.which("code")
-    if not exe:
-        return False
-    try:
-        subprocess.Popen([exe, str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    except OSError:
-        return False
-    return True
+    return practice_filename(problem.get("number"), problem["slug"]), render_practice_file(problem, template_text)

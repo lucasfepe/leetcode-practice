@@ -1,0 +1,18 @@
+# Render Blueprint: Dashboard -> New -> Blueprint -> pick this repo.
+# Render asks for the values marked sync: false when you create it. Never put them in this file.
+services:
+  - type: web
+    name: leetcode-coach
+    runtime: docker
+    plan: free
+    branch: master
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL        # Neon connection string (postgresql://...?sslmode=require)
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: COOKIE_SECURE
+        value: "1"
+      - key: COACH_DAILY_LIMIT   # coach requests per learner per day; 0 = no limit
+        value: "200"

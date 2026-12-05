@@ -108,3 +108,21 @@ def lc_client():
     client = LeetCodeClient(transport=httpx.MockTransport(graphql_handler))
     yield client
     client.close()
+
+
+@pytest.fixture
+def fresh_db(tmp_path, monkeypatch):
+    """An empty database: SQLite in tmp_path, or Postgres when TEST_DATABASE_URL is set (its tables get wiped)."""
+    from app import config, db
+
+    url = __import__("os").environ.get("TEST_DATABASE_URL", "")
+    monkeypatch.setattr(config, "DATABASE_URL", url)
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "test.db")
+    if url:
+        import psycopg
+
+        with psycopg.connect(url, autocommit=True) as raw:
+            raw.execute("DROP SCHEMA public CASCADE")
+            raw.execute("CREATE SCHEMA public")
+    db.init()
+    yield db

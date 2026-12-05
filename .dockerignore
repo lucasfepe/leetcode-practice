@@ -1,0 +1,13 @@
+.git
+.env
+.env.*
+.venv
+.cache
+**/__pycache__
+.pytest_cache
+data
+problems
+tests
+frontend/node_modules
+frontend/dist
+frontend/public/pyodide

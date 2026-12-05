@@ -1,23 +1,65 @@
 import { useEffect, useState } from "react";
-import { api } from "./api";
+import { api, flushAll, setSignedOutHandler, User } from "./api";
+import AdminView from "./components/AdminView";
+import { Login, SetPassword } from "./components/AuthViews";
 import FindView from "./components/FindView";
 import PracticeView from "./components/PracticeView";
 import ProgressView from "./components/ProgressView";
+import { Spinner } from "./components/common";
 
-type Tab = "practice" | "find" | "progress";
+type Tab = "practice" | "find" | "progress" | "admin";
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>(() => (localStorage.getItem("tab") as Tab) || "find");
-  const [slug, setSlug] = useState<string | null>(() => localStorage.getItem("slug"));
-  const [health, setHealth] = useState<{ coach_available: boolean; model: string } | null>(null);
+  // undefined = still checking the session; null = signed out
+  const [user, setUser] = useState<User | null | undefined>(undefined);
+  const [onSetPassword, setOnSetPassword] = useState(() => window.location.pathname === "/set-password");
+
+  useEffect(() => {
+    setSignedOutHandler(() => setUser(null));
+    if (onSetPassword) return;
+    api
+      .me()
+      .then((r) => setUser(r.user))
+      .catch(() => setUser(null));
+  }, [onSetPassword]);
+
+  if (onSetPassword) {
+    return (
+      <SetPassword
+        onDone={(u) => {
+          window.history.replaceState(null, "", "/");
+          setOnSetPassword(false);
+          setUser(u);
+        }}
+      />
+    );
+  }
+  if (user === undefined) {
+    return (
+      <div className="auth-page">
+        <Spinner label="Loading…" />
+      </div>
+    );
+  }
+  if (user === null) return <Login onLogin={setUser} />;
+  return <SignedIn key={user.id} user={user} onSignOut={() => setUser(null)} />;
+}
+
+function SignedIn({ user, onSignOut }: { user: User; onSignOut: () => void }) {
+  const store = (k: string) => `${k}:${user.id}`;
+  const [tab, setTab] = useState<Tab>(() => (localStorage.getItem(store("tab")) as Tab) || "find");
+  const [slug, setSlug] = useState<string | null>(() => localStorage.getItem(store("slug")));
+  const [health, setHealth] = useState<{ coach_available: boolean; model: string; run_timeout: number } | null>(
+    null,
+  );
   const [healthError, setHealthError] = useState<string | null>(null);
 
   useEffect(() => {
-    localStorage.setItem("tab", tab);
+    localStorage.setItem(store("tab"), tab);
   }, [tab]);
   useEffect(() => {
-    if (slug) localStorage.setItem("slug", slug);
-    else localStorage.removeItem("slug");
+    if (slug) localStorage.setItem(store("slug"), slug);
+    else localStorage.removeItem(store("slug"));
   }, [slug]);
   useEffect(() => {
     api
@@ -31,18 +73,27 @@ export default function App() {
     setTab("practice");
   };
 
+  const signOut = async () => {
+    await flushAll(); // save the open file before the session ends
+    await api.logout().catch(() => undefined);
+    onSignOut();
+  };
+
+  const tabs: Tab[] = user.is_admin ? ["practice", "find", "progress", "admin"] : ["practice", "find", "progress"];
+  const label = { practice: "Practice", find: "Find problems", progress: "Progress", admin: "Accounts" };
+
   return (
     <div className="app">
       <header className="topbar">
         <div className="brand">LeetCode coach</div>
         <nav>
-          {(["practice", "find", "progress"] as Tab[]).map((t) => (
+          {tabs.map((t) => (
             <button key={t} className={tab === t ? "tab active" : "tab"} onClick={() => setTab(t)}>
-              {t === "practice" ? "Practice" : t === "find" ? "Find problems" : "Progress"}
+              {label[t]}
             </button>
           ))}
         </nav>
-        <div className="status">
+        <div className="status row gap">
           {healthError ? (
             <span className="badge bad">{healthError}</span>
           ) : health ? (
@@ -51,17 +102,29 @@ export default function App() {
                 Coach: {health.model}
               </span>
             ) : (
-              <span className="badge warn" title="Add ANTHROPIC_API_KEY to .env and restart">
-                Coach off: no API key
+              <span className="badge warn" title="The server has no ANTHROPIC_API_KEY">
+                Coach off
               </span>
             )
           ) : null}
+          <span className="muted">{user.username}</span>
+          <button className="link" onClick={signOut}>
+            Sign out
+          </button>
         </div>
       </header>
       <main>
         {tab === "find" && <FindView onStart={openPractice} />}
-        {tab === "practice" && <PracticeView slug={slug} onSelect={setSlug} onFind={() => setTab("find")} />}
+        {tab === "practice" && (
+          <PracticeView
+            slug={slug}
+            onSelect={setSlug}
+            onFind={() => setTab("find")}
+            runTimeout={health?.run_timeout ?? 10}
+          />
+        )}
         {tab === "progress" && <ProgressView onOpen={openPractice} />}
+        {tab === "admin" && user.is_admin && <AdminView me={user} />}
       </main>
     </div>
   );

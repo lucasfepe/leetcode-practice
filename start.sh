@@ -45,7 +45,7 @@ else
 fi
 
 step "Frontend"
-SRC_HASH="$(files_hash frontend/src frontend/index.html frontend/vite.config.ts frontend/package-lock.json frontend/tsconfig.json)"
+SRC_HASH="$(files_hash frontend/src frontend/index.html frontend/vite.config.ts frontend/package-lock.json frontend/tsconfig.json frontend/scripts)"
 if [ ! -f frontend/dist/index.html ] || [ ! -f frontend/dist/.build.sha256 ] || [ "$(cat frontend/dist/.build.sha256)" != "$SRC_HASH" ]; then
   command -v npm >/dev/null || { echo "Node.js 16+ is needed to build the UI. Install it, then run this again."; exit 1; }
   NPM_CACHE=()

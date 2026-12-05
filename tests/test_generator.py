@@ -4,8 +4,9 @@ from pathlib import Path
 import pytest
 
 from app import generator
-from app.generator import (build_asserts, create_practice_file, kept_prefix_literal, method_stub,
-                           practice_filename, py_literal, render_practice_file)
+from app.generator import (build_asserts, kept_prefix_literal, method_stub,
+                           practice_file, practice_filename, py_literal,
+                           render_practice_file)
 
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE = (ROOT / "_template.py").read_text(encoding="utf-8")
@@ -101,29 +102,19 @@ def test_render_return_problem(lc_client):
 
 def test_generated_stub_fails_its_asserts(lc_client, tmp_path):
     """The stub returns None, so running the generated file must fail, not pass by accident."""
-    from app.runner import run_file
+    from tests.harness_util import run_with_harness
 
     p = lc_client.get_problem("pair-sum")
-    path, created = create_practice_file(p, tmp_path / "problems", ROOT / "_template.py")
-    assert created and path.name == "0001_pair_sum.py"
-    result = run_file(path, timeout=20)
+    name, src = practice_file(p, ROOT / "_template.py")
+    assert name == "0001_pair_sum.py"
+    result = run_with_harness(src, tmp_path)
     assert not result["all_passed"]
     assert result["failed"] == 2
 
 
-def test_create_does_not_overwrite(lc_client, tmp_path):
-    p = lc_client.get_problem("keep-two-copies")
-    path, created = create_practice_file(p, tmp_path, ROOT / "_template.py")
-    path.write_text("# my work", encoding="utf-8")
-    again, created_again = create_practice_file(p, tmp_path, ROOT / "_template.py")
-    assert again == path and not created_again
-    assert path.read_text(encoding="utf-8") == "# my work"
-
-
 def test_missing_template_uses_default(lc_client, tmp_path):
     p = lc_client.get_problem("keep-two-copies")
-    path, _ = create_practice_file(p, tmp_path, tmp_path / "missing_template.py")
-    src = path.read_text(encoding="utf-8")
+    _, src = practice_file(p, tmp_path / "missing_template.py")
     ast.parse(src)
     assert "Plain-English plan:" in src and "Time:" in src
 
@@ -168,13 +159,10 @@ def test_generator_never_writes_solution_code(lc_client):
 
 
 def test_runner_does_not_print_success_after_failure(tmp_path):
-    from app.runner import run_file
+    from tests.harness_util import run_with_harness
 
-    f = tmp_path / "x.py"
-    f.write_text('if __name__ == "__main__":\n    assert 1 == 2\n    print("All tests passed")\n', encoding="utf-8")
-    result = run_file(f, timeout=20)
+    result = run_with_harness('if __name__ == "__main__":\n    assert 1 == 2\n    print("All tests passed")\n', tmp_path)
     assert result["failed"] == 1
     assert "All tests passed" not in result["stdout"]
-    f.write_text('if __name__ == "__main__":\n    assert 1 == 1\n    print("All tests passed")\n', encoding="utf-8")
-    result = run_file(f, timeout=20)
+    result = run_with_harness('if __name__ == "__main__":\n    assert 1 == 1\n    print("All tests passed")\n', tmp_path)
     assert result["all_passed"] and "All tests passed" in result["stdout"]

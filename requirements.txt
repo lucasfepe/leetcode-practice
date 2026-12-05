@@ -3,4 +3,5 @@ uvicorn[standard]==0.55.0
 httpx==0.29.0
 anthropic==2.16.0
 python-dotenv==1.2.4
+psycopg[binary]==3.3.9
 pytest==9.2.0

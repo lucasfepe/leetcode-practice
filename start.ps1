@@ -69,7 +69,7 @@ if (-not (Test-Path $ReqStamp) -or (Get-Content $ReqStamp -Raw).Trim() -ne $ReqH
 Step "Frontend"
 $Dist = "frontend\dist\index.html"
 $BuildStamp = "frontend\dist\.build.sha256"
-$SrcHash = Get-FilesHash @("frontend\src", "frontend\index.html", "frontend\vite.config.ts", "frontend\package-lock.json", "frontend\tsconfig.json")
+$SrcHash = Get-FilesHash @("frontend\src", "frontend\index.html", "frontend\vite.config.ts", "frontend\package-lock.json", "frontend\tsconfig.json", "frontend\scripts")
 $needBuild = -not (Test-Path $Dist) -or -not (Test-Path $BuildStamp) -or (Get-Content $BuildStamp -Raw).Trim() -ne $SrcHash
 if ($needBuild) {
     if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
