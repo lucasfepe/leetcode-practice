@@ -5,6 +5,7 @@ services:
     name: leetcode-coach
     runtime: docker
     plan: free
+    region: ohio               # same region as the Neon database (AWS US East 2)
     branch: master
     healthCheckPath: /api/health
     envVars:
