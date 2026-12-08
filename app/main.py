@@ -537,7 +537,12 @@ def update_practice(slug: str, body: ProgressIn, user: dict = Depends(current_us
 
 
 class ChatIn(BaseModel):
-    text: str = Field(min_length=1, max_length=20000)
+    text: str = Field(default="", max_length=20000)
+    look: bool = False  # the "Look at my code" button: always send the current file
+
+
+LOOK_TEXT = "Look at my code now and tell me how it fits with what we were just discussing."
+LOOK_DISPLAY = "Look at my code"
 
 
 def _coach_turn(conn, uid: int, slug: str, learner_text: str, display: str, kind: str):
@@ -559,8 +564,16 @@ def _coach_turn(conn, uid: int, slug: str, learner_text: str, display: str, kind
 
 @app.post("/api/practice/{slug}/chat")
 def chat(slug: str, body: ChatIn, user: dict = Depends(current_user)):
+    text = body.text.strip()
+    if body.look:
+        learner = f"{LOOK_TEXT}\n\n{text}" if text else LOOK_TEXT
+        display, kind = text or LOOK_DISPLAY, "look"
+    elif text:
+        learner, display, kind = text, text, "chat"
+    else:
+        raise HTTPException(422, "The message is empty.")
     with db.connect() as conn:
-        _coach_turn(conn, user["id"], slug, body.text, body.text, "chat")
+        _coach_turn(conn, user["id"], slug, learner, display, kind)
         return practice_state(conn, user["id"], slug)
 
 

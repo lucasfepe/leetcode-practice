@@ -207,10 +207,10 @@ export default function PracticeView({ slug, onSelect, onFind, runTimeout }: Pro
                 state={state}
                 busy={busy}
                 busyLabel={checkStatus}
-                onSend={(text) =>
+                onSend={(text, look) =>
                   run("chat", async () => {
                     await flushSave(); // the coach sees the latest version of the file
-                    return api.chat(state.problem.slug, text);
+                    return api.chat(state.problem.slug, text, look);
                   })
                 }
                 onQuizSubmit={(id) => run("chat", () => api.submitQuiz(id))}
@@ -359,7 +359,7 @@ function Chat({
   state: PracticeState;
   busy: null | "chat" | "check";
   busyLabel: string;
-  onSend: (text: string) => Promise<boolean>;
+  onSend: (text: string, look: boolean) => Promise<boolean>;
   onQuizSubmit: (quizId: number) => Promise<boolean>;
 }) {
   const [text, setText] = useState("");
@@ -370,7 +370,13 @@ function Chat({
 
   const send = async (t: string) => {
     if (!t.trim() || busy) return;
-    const ok = await onSend(t.trim());
+    const ok = await onSend(t.trim(), false);
+    if (ok) setText("");
+  };
+  // Sends the current file into the conversation. Anything typed goes along with it.
+  const look = async () => {
+    if (busy) return;
+    const ok = await onSend(text.trim(), true);
     if (ok) setText("");
   };
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -413,9 +419,18 @@ function Chat({
           onChange={(e) => setText(e.target.value)}
           onKeyDown={onKey}
         />
-        <button className="primary" disabled={busy !== null || !text.trim()} onClick={() => send(text)}>
-          Send
-        </button>
+        <div className="composer-buttons">
+          <button className="primary" disabled={busy !== null || !text.trim()} onClick={() => send(text)}>
+            Send
+          </button>
+          <button
+            disabled={busy !== null}
+            onClick={look}
+            title="Show the coach your code as it is now, in the middle of this conversation. Anything you've typed is sent with it."
+          >
+            Look at my code
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -433,7 +448,16 @@ function ChatMessage({
   if (m.role === "user") {
     return (
       <div className={`msg user kind-${m.kind}`}>
-        {m.kind === "check" ? <b>✓ {m.text}</b> : <Markdown text={m.text} />}
+        {m.kind === "check" ? (
+          <b>✓ {m.text}</b>
+        ) : m.kind === "look" ? (
+          <>
+            <b>👀 Look at my code</b>
+            {m.text !== "Look at my code" && <Markdown text={m.text} />}
+          </>
+        ) : (
+          <Markdown text={m.text} />
+        )}
       </div>
     );
   }

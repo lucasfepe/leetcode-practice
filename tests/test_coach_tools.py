@@ -86,3 +86,33 @@ def test_failed_turn_saves_nothing(fresh_db):
         except coach.CoachError:
             pass
         assert conn.execute("SELECT COUNT(*) FROM messages").fetchone()[0] == 0
+
+
+def test_look_always_sends_the_current_file(fresh_db):
+    """A normal chat turn only resends the file when it changed; "Look at my code" always sends it."""
+    with db.connect() as conn:
+        uid = auth.create_user(conn, "looker", "k@example.com")["id"]
+        db.upsert_problem_detail(conn, {"slug": "p", "number": "1", "title": "P", "statement": "s", "tags": []})
+        db.create_file(conn, uid, "p", "0001_p.py", "class Solution: pass")
+        problem = db.get_problem(conn, "p")
+        coach.run_turn(conn, uid, problem, db.ensure_progress(conn, uid, "p", "0001_p.py"), "hi", "hi",
+                       client=FakeClient())
+
+        client = FakeClient()
+        coach.run_turn(conn, uid, problem, db.get_progress(conn, uid, "p"), "again", "again", client=client)
+        assert "class Solution: pass" not in client.calls[0]["messages"][-1]["content"][0]["text"]
+
+        client = FakeClient()
+        coach.run_turn(conn, uid, problem, db.get_progress(conn, uid, "p"), "look", "Look at my code",
+                       kind="look", client=client)
+        ctx = client.calls[0]["messages"][-1]["content"][0]["text"]
+        assert "class Solution: pass" in ctx and "Look at my code" in ctx
+        assert conn.execute("SELECT kind, text FROM messages WHERE role = 'user' ORDER BY id DESC "
+                            "LIMIT 1 OFFSET 1").fetchone()["kind"] == "look"
+
+
+def test_rules_keep_look_and_check_in_the_conversation():
+    assert "# Looking at their code" in coach.RULES
+    assert "ongoing conversation" in coach.RULES
+    msg = coach.check_message("f.py", "x", {"asserts": [], "passed": 0, "failed": 0}, 1)
+    assert "what we were just discussing" in msg

@@ -264,3 +264,17 @@ def test_migrate_legacy_copies_everything(fresh_db, tmp_path):
     # running it again copies nothing
     assert migrate_legacy.main(["--username", "lucas", "--db", str(legacy),
                                 "--problems", str(ROOT / "problems")]) == 1
+
+
+def test_look_button_sends_a_look_turn(app_client, monkeypatch):
+    a = signed_in(app_client, "lou")
+    a.post("/api/practice/pair-sum/start")
+    seen = []
+    monkeypatch.setattr(coach, "run_turn", lambda conn, uid, p, pr, learner, display, kind: seen.append(
+        (learner, display, kind)))
+    assert a.post("/api/practice/pair-sum/chat", json={"look": True}).status_code == 200
+    assert a.post("/api/practice/pair-sum/chat", json={"text": "is my loop right?", "look": True}).status_code == 200
+    assert a.post("/api/practice/pair-sum/chat", json={"text": "  "}).status_code == 422
+    assert seen[0][1:] == ("Look at my code", "look") and seen[0][0] == main.LOOK_TEXT
+    assert seen[1][0].startswith(main.LOOK_TEXT) and seen[1][0].endswith("is my loop right?")
+    assert seen[1][1:] == ("is my loop right?", "look")

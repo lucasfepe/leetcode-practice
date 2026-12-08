@@ -130,6 +130,9 @@ table.list tbody tr { cursor: pointer; }
 .msg { max-width: 88%; padding: 8px 12px; border-radius: 10px; line-height: 1.45; }
 .msg.user { align-self: flex-end; background: var(--accent-soft); }
 .msg.user.kind-check { background: #eef0f4; }
+.msg.user.kind-look { background: #eef0f4; }
+.composer-buttons { display: flex; flex-direction: column; gap: 6px; }
+.composer-buttons button { white-space: nowrap; }
 .msg.assistant { align-self: flex-start; background: #f7f8fa; border: 1px solid var(--line); }
 .hint { text-align: center; margin-top: 40px; }
 .quick { padding: 6px 12px 0; }

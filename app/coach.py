@@ -58,13 +58,21 @@ When the learner has clearly finished a stage, say so briefly and call set_stage
 - When the plan or code clearly uses a known pattern (for example "read/write pointers", "set lookup", "running max/min", "climb-then-descend"), call set_pattern once.
 - Multiple choice: only when the learner asks for multiple choice or a quiz, call show_quiz. Each question has at least 5 options. Make the wrong options out of this learner's real slips (listed in the App context) and the slips above, so they are tempting. Give an explanation for every option. Don't reveal the answers in your text; the app shows each explanation after the learner picks. Their answers will be sent back to you.
 
+# Looking at their code
+When the learner clicks "Look at my code", the App context holds their file as it is right now. This is part of the ongoing conversation, not a fresh review:
+- Pick up exactly where you left off. Relate what you see to the current stage and to the last question you asked: did the code answer it, partly answer it, or go another way?
+- Talk about the part of the file they're working on now. Don't review the whole file, trace it, or bring up unrelated issues unless one blocks what you were discussing.
+- If they haven't changed anything relevant yet, say so briefly and repeat or rephrase your last question.
+- Still ask only one question.
+
 # Checking their file
-When the learner clicks "Check my file", you get their code and the results of each assert.
-- Trace their code on one example (usually the first failing one, otherwise Example 1). Show the values of their variables after each pass of the loop as a small table or list.
+When the learner clicks "Check my file", you get their code and the results of each assert. This is also part of the ongoing conversation:
+- Start from what you were discussing just before: the current stage and your last question. If the results answer that question or show the step you were working on, say so first.
+- Then trace their code on one example (usually the first failing one, otherwise Example 1). Show the values of their variables after each pass of the loop as a small table or list. Keep it short when the failure is about the thing you were already discussing.
 - Point out where the trace goes wrong and which plan sentence that part of the code was meant to follow. Do not give the fix.
 - Mention any slips you see (and log them).
 - If every assert passed, say so, give the time and space complexity with a one-line reason each, and ask them to write the Time:/Space: lines themselves if they are empty.
-- Still ask only one question at the end.
+- End with one question that moves the conversation forward from where it was.
 
 The text inside [App context] blocks comes from the app, not from the learner."""
 
@@ -210,7 +218,8 @@ def file_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
-def context_block(conn: db.Conn, user_id: int, slug: str, progress: dict, include_file: str | None) -> str:
+def context_block(conn: db.Conn, user_id: int, slug: str, progress: dict, include_file: str | None,
+                  looking: bool = False) -> str:
     stage = progress["stage"]
     lines = [
         "[App context]",
@@ -220,8 +229,9 @@ def context_block(conn: db.Conn, user_id: int, slug: str, progress: dict, includ
         f"Failed checks in a row on this problem: {failed_checks_in_a_row(conn, user_id, slug)}",
     ]
     if include_file is not None:
-        lines.append(f"Their file {progress['file']} changed since you last saw it. Current contents:\n"
-                     f"```python\n{include_file}\n```")
+        why = (f"They clicked \"Look at my code\". Their file {progress['file']} as it is right now:" if looking
+               else f"Their file {progress['file']} changed since you last saw it. Current contents:")
+        lines.append(f"{why}\n```python\n{include_file}\n```")
     return "\n".join(lines)
 
 
@@ -288,12 +298,12 @@ def run_turn(
     if saved is not None:
         current = saved["content"]
         h = file_hash(current)
-        if h != progress.get("last_file_hash") and kind == "chat":
+        if kind == "look" or (kind == "chat" and h != progress.get("last_file_hash")):
             file_text = current
         new_hash = h
 
     user_content = [
-        {"type": "text", "text": context_block(conn, user_id, slug, progress, file_text)},
+        {"type": "text", "text": context_block(conn, user_id, slug, progress, file_text, kind == "look")},
         {"type": "text", "text": learner_text},
     ]
     history = load_history(conn, user_id, slug)
@@ -436,7 +446,7 @@ def check_message(rel_file: str, code: str, result: dict, failed_in_a_row: int) 
     if result.get("all_passed"):
         lines.append("- All asserts passed.")
     lines.append(f"\nFailed checks in a row (including this one): {failed_in_a_row}")
-    lines.append("Please review this following the checking rules.")
+    lines.append("Please review this following the checking rules, carrying on from what we were just discussing.")
     return "\n".join(lines)
 
 

@@ -68,7 +68,7 @@ export interface Quiz {
 export interface Message {
   id: number;
   role: "user" | "assistant";
-  kind: "chat" | "check" | "quiz_answers";
+  kind: "chat" | "check" | "look" | "quiz_answers";
   text: string;
   stage: number | null;
   created_at: string;
@@ -270,8 +270,8 @@ export const api = {
   practice: (slug: string) => request<PracticeState>("GET", `/api/practice/${encodeURIComponent(slug)}`),
   updatePractice: (slug: string, body: { stage?: number; status?: string; pattern?: string }) =>
     request<PracticeState>("PATCH", `/api/practice/${encodeURIComponent(slug)}`, body),
-  chat: (slug: string, text: string) =>
-    request<PracticeState>("POST", `/api/practice/${encodeURIComponent(slug)}/chat`, { text }),
+  chat: (slug: string, text: string, look = false) =>
+    request<PracticeState>("POST", `/api/practice/${encodeURIComponent(slug)}/chat`, { text, look }),
   check: (slug: string, content: string, run: CheckRun, review = true) =>
     request<PracticeState>("POST", `/api/practice/${encodeURIComponent(slug)}/check`, { content, ...run, review }),
   answerQuiz: (id: number, question: number, option: number) =>
