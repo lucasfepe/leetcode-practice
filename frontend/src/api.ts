@@ -15,7 +15,6 @@ export interface ProblemSummary {
   number: string | null;
   title: string;
   difficulty: string | null;
-  rating?: number | null; // 1-10, from difficulty + acceptance rate
   paid_only: boolean;
   ac_rate: number | null;
   tags: Tag[];
@@ -163,7 +162,6 @@ export interface MyProblem extends Progress {
   title: string;
   number: string | null;
   difficulty: string | null;
-  rating?: number | null;
   tags: Tag[];
 }
 
@@ -172,7 +170,6 @@ export interface Suggestion {
   number: string | null;
   title: string;
   difficulty: string | null;
-  rating?: number | null;
   tags: Tag[];
   score: number;
   reasons: string[];
@@ -187,7 +184,7 @@ export interface LeaderRow {
   solved_week: number;
   started: number;
   first_try: number;
-  hardest: number | null;
+  hardest: string | null; // Easy / Medium / Hard
   checks: number;
   checks_week: number;
   messages: number;

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { api, Leaderboard, LeaderRow } from "../api";
-import { ErrorBox, RATING_HELP, Spinner } from "./common";
+import { Difficulty, ErrorBox, Spinner } from "./common";
 
 type Period = "week" | "all";
 
@@ -9,15 +9,17 @@ interface Column {
   label: string;
   title: string;
   value: (r: LeaderRow, p: Period) => number | null;
-  show?: (r: LeaderRow, p: Period) => string;
+  show?: (r: LeaderRow, p: Period) => React.ReactNode;
   allOnly?: boolean;
 }
+
+const HARDEST: Record<string, number> = { easy: 1, medium: 2, hard: 3 };
 
 const COLUMNS: Column[] = [
   {
     key: "points",
     label: "Points",
-    title: "Each solved problem is worth its 1–10 difficulty rating. " + RATING_HELP,
+    title: "Points for solved problems: Easy 1, Medium 3, Hard 5 (LeetCode's own labels)",
     value: (r, p) => (p === "week" ? r.points_week : r.points),
   },
   {
@@ -29,9 +31,9 @@ const COLUMNS: Column[] = [
   {
     key: "hardest",
     label: "Hardest",
-    title: "Highest difficulty rating solved (all time)",
-    value: (r) => r.hardest,
-    show: (r) => (r.hardest ? `${r.hardest}/10` : "–"),
+    title: "Hardest LeetCode label solved (all time)",
+    value: (r) => (r.hardest ? HARDEST[r.hardest.toLowerCase()] ?? 0 : null),
+    show: (r) => (r.hardest ? <Difficulty value={r.hardest} /> : "–"),
     allOnly: true,
   },
   {
@@ -121,7 +123,7 @@ export default function LeaderboardView() {
       </div>
       <p className="muted small">
         {period === "week" ? `Since ${since} (UTC). ` : ""}
-        Points: each solved problem counts its 1–10 difficulty, so one hard problem beats a few very easy ones.
+        Points for each solved problem, by LeetCode's label: Easy 1, Medium 3, Hard 5.
         Click a column to sort by it.
       </p>
       <table className="list leaderboard-table">

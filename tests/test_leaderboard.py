@@ -5,25 +5,14 @@ from datetime import date
 import pytest
 
 from app import auth, db, leaderboard
-from app.rating import rating
+from app.rating import points
 
 
-@pytest.mark.parametrize("difficulty, ac, expected", [
-    ("Easy", 90.0, 1), ("Easy", 78.0, 1), ("Easy", 70.0, 2), ("Easy", 40.0, 3),
-    ("Medium", 75.0, 4), ("Medium", 60.0, 5), ("Medium", 50.0, 6), ("Medium", 30.0, 7),
-    ("Hard", 60.0, 8), ("Hard", 45.0, 9), ("Hard", 20.0, 10),
-    ("Easy", None, 2), ("Medium", None, 5), ("Hard", None, 9),
-    (None, 50.0, None), ("", None, None),
+@pytest.mark.parametrize("difficulty, expected", [
+    ("Easy", 1), ("Medium", 3), ("Hard", 5), ("hard", 5), (None, 1), ("", 1),
 ])
-def test_rating(difficulty, ac, expected):
-    assert rating(difficulty, ac) == expected
-
-
-def test_ratings_stay_inside_their_label():
-    for ac in range(0, 101, 5):
-        assert 1 <= rating("Easy", ac) <= 3
-        assert 4 <= rating("Medium", ac) <= 7
-        assert 8 <= rating("Hard", ac) <= 10
+def test_points_follow_leetcode_labels(difficulty, expected):
+    assert points(difficulty) == expected
 
 
 def test_streak_counts_back_from_today_or_yesterday():
@@ -55,11 +44,11 @@ def _progress(conn, uid, slug, solved_at=None, attempts=1):
 def test_board(fresh_db):
     with db.connect() as conn:
         amy, bob, _ = _user(conn, "amy"), _user(conn, "bob"), _user(conn, "pending", active=False)
-        _problem(conn, "easy-one", "Easy", 90.0)   # 1 point
-        _problem(conn, "easy-two", "Easy", 70.0)   # 2 points
-        _problem(conn, "hard-one", "Hard", 20.0)   # 10 points
+        _problem(conn, "easy-one", "Easy", 90.0)    # 1 point
+        _problem(conn, "medium-one", "Medium", 70.0)  # 3 points
+        _problem(conn, "hard-one", "Hard", 20.0)    # 5 points
         _progress(conn, amy, "easy-one", "2026-12-08T10:00:00+00:00", attempts=1)
-        _progress(conn, amy, "easy-two", "2026-11-20T10:00:00+00:00", attempts=3)
+        _progress(conn, amy, "medium-one", "2026-11-20T10:00:00+00:00", attempts=3)
         _progress(conn, bob, "hard-one", "2026-12-09T10:00:00+00:00", attempts=4)
         _progress(conn, bob, "easy-one")  # started, not solved
         for day in ("2026-12-08", "2026-12-09", "2026-12-10"):
@@ -72,11 +61,11 @@ def test_board(fresh_db):
         b = leaderboard.board(conn, today=date(2026, 12, 10))
 
     names = [r["username"] for r in b["rows"]]
-    assert names == ["bob", "amy"]  # one hard problem (10) beats two easy ones (1 + 2); no inactive accounts
+    assert names == ["bob", "amy"]  # one Hard (5) beats an Easy + a Medium (1 + 3); no inactive accounts
     a, = [r for r in b["rows"] if r["username"] == "amy"]
     bb, = [r for r in b["rows"] if r["username"] == "bob"]
-    assert (a["points"], a["points_week"], a["solved"], a["solved_week"]) == (3, 1, 2, 1)
-    assert (a["first_try"], a["hardest"], a["checks"], a["checks_week"], a["streak"]) == (1, 2, 3, 3, 3)
-    assert (bb["points"], bb["solved"], bb["started"], bb["hardest"], bb["first_try"]) == (10, 1, 2, 10, 0)
+    assert (a["points"], a["points_week"], a["solved"], a["solved_week"]) == (4, 1, 2, 1)
+    assert (a["first_try"], a["hardest"], a["checks"], a["checks_week"], a["streak"]) == (1, "Medium", 3, 3, 3)
+    assert (bb["points"], bb["solved"], bb["started"], bb["hardest"], bb["first_try"]) == (5, 1, 2, "Hard", 0)
     assert (bb["messages"], bb["messages_week"], bb["streak"]) == (2, 0, 0)  # tool results don't count
     assert a["last_active"] == "2026-12-10"

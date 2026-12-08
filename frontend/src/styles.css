@@ -268,8 +268,7 @@ table.users button.small { padding: 3px 8px; font-size: 12.5px; }
 }
 .theme-toggle { white-space: nowrap; }
 
-/* ---------- difficulty rating + leaderboard ---------- */
-.diff .rating { font-weight: 500; opacity: 0.85; }
+/* ---------- leaderboard ---------- */
 .leaderboard { max-width: 1050px; }
 .leaderboard-head { align-items: center; justify-content: space-between; }
 .leaderboard-head h2 { margin: 0; }

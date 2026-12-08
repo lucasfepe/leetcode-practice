@@ -4,7 +4,7 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 
 from . import db
-from .rating import points, rating
+from .rating import points
 
 
 def week_start(today: date) -> str:
@@ -34,9 +34,10 @@ def board(conn: db.Conn, today: date | None = None) -> dict:
         "messages": 0, "messages_week": 0, "streak": 0, "last_active": None,
     } for u in users}
     active: dict[int, set[str]] = defaultdict(set)
+    hardest_points: dict[int, int] = defaultdict(int)
 
     for r in conn.execute(
-            "SELECT pr.user_id, pr.status, pr.attempts, pr.solved_at, p.difficulty, p.ac_rate "
+            "SELECT pr.user_id, pr.status, pr.attempts, pr.solved_at, p.difficulty "
             "FROM progress pr JOIN problems p ON p.slug = pr.slug").fetchall():
         s = stats.get(r["user_id"])
         if s is None:
@@ -44,14 +45,14 @@ def board(conn: db.Conn, today: date | None = None) -> dict:
         s["started"] += 1
         if r["status"] != "solved":
             continue
-        pts = points(r["difficulty"], r["ac_rate"])
+        pts = points(r["difficulty"])
         s["solved"] += 1
         s["points"] += pts
         if r["attempts"] == 1:
             s["first_try"] += 1
-        rt = rating(r["difficulty"], r["ac_rate"])
-        if rt is not None and (s["hardest"] is None or rt > s["hardest"]):
-            s["hardest"] = rt
+        if r["difficulty"] and pts > hardest_points[r["user_id"]]:
+            hardest_points[r["user_id"]] = pts
+            s["hardest"] = r["difficulty"]  # Easy / Medium / Hard
         if r["solved_at"] and r["solved_at"][:10] >= week:
             s["solved_week"] += 1
             s["points_week"] += pts
