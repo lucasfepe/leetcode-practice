@@ -104,7 +104,7 @@ export default function ProgressView({ onOpen }: { onOpen: (slug: string) => voi
                   {num(p.number)} {p.title}
                 </td>
                 <td>
-                  <Difficulty value={p.difficulty} />
+                  <Difficulty value={p.difficulty} rating={p.rating} />
                 </td>
                 <td>
                   <StatusPill status={p.status} />

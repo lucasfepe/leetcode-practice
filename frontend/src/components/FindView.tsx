@@ -73,7 +73,7 @@ export default function FindView({ onStart }: { onStart: (slug: string) => void 
               {num(preview.number)} {preview.title}
             </h3>
             <div className="row gap">
-              <Difficulty value={preview.difficulty} />
+              <Difficulty value={preview.difficulty} rating={preview.rating} />
               <Tags tags={preview.tags} />
             </div>
             <pre className="statement">{preview.statement}</pre>
@@ -177,7 +177,7 @@ function Suggestions({ onPreview }: { onPreview: (q: string) => void }) {
               <b>
                 {num(s.number)} {s.title}
               </b>
-              <Difficulty value={s.difficulty} />
+              <Difficulty value={s.difficulty} rating={s.rating} />
             </div>
             <div className="muted small">{s.reasons.join(" · ")}</div>
           </li>
@@ -296,7 +296,7 @@ function Browse({ onPreview }: { onPreview: (q: string) => void }) {
               <td className="muted">{r.number}</td>
               <td>{r.title}</td>
               <td>
-                <Difficulty value={r.difficulty} />
+                <Difficulty value={r.difficulty} rating={r.rating} />
               </td>
               <td>
                 <Tags tags={r.tags} max={3} />

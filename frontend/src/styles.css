@@ -86,7 +86,7 @@ main { padding: 16px 20px; flex: 1; }
 .empty { text-align: center; padding: 80px 0; }
 
 /* small parts */
-.diff { font-size: 12px; font-weight: 600; }
+.diff { font-size: 12px; font-weight: 600; white-space: nowrap; }
 .diff-easy { color: var(--diff-easy); }
 .diff-medium { color: var(--diff-medium); }
 .diff-hard { color: var(--diff-hard); }
@@ -267,3 +267,14 @@ table.users button.small { padding: 3px 8px; font-size: 12.5px; }
   --diff-hard: #f06a6a;
 }
 .theme-toggle { white-space: nowrap; }
+
+/* ---------- difficulty rating + leaderboard ---------- */
+.diff .rating { font-weight: 500; opacity: 0.85; }
+.leaderboard { max-width: 1050px; }
+.leaderboard-head { align-items: center; justify-content: space-between; }
+.leaderboard-head h2 { margin: 0; }
+.leaderboard-table th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+.leaderboard-table th.sorted, .leaderboard-table td.sorted { color: var(--accent); font-weight: 600; }
+.leaderboard-table td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.leaderboard-table td.rank { width: 36px; }
+.leaderboard-table tr.me td { background: var(--accent-soft); }

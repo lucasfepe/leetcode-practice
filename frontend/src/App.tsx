@@ -3,12 +3,13 @@ import { api, flushAll, setSignedOutHandler, User } from "./api";
 import AdminView from "./components/AdminView";
 import { Login, SetPassword } from "./components/AuthViews";
 import FindView from "./components/FindView";
+import LeaderboardView from "./components/LeaderboardView";
 import PracticeView from "./components/PracticeView";
 import ProgressView from "./components/ProgressView";
 import { Spinner } from "./components/common";
 import { useTheme } from "./theme";
 
-type Tab = "practice" | "find" | "progress" | "admin";
+type Tab = "practice" | "find" | "progress" | "leaderboard" | "admin";
 
 export default function App() {
   // undefined = still checking the session; null = signed out
@@ -80,8 +81,16 @@ function SignedIn({ user, onSignOut }: { user: User; onSignOut: () => void }) {
     onSignOut();
   };
 
-  const tabs: Tab[] = user.is_admin ? ["practice", "find", "progress", "admin"] : ["practice", "find", "progress"];
-  const label = { practice: "Practice", find: "Find problems", progress: "Progress", admin: "Accounts" };
+  const tabs: Tab[] = user.is_admin
+    ? ["practice", "find", "progress", "leaderboard", "admin"]
+    : ["practice", "find", "progress", "leaderboard"];
+  const label = {
+    practice: "Practice",
+    find: "Find problems",
+    progress: "Progress",
+    leaderboard: "Leaderboard",
+    admin: "Accounts",
+  };
 
   return (
     <div className="app">
@@ -126,6 +135,7 @@ function SignedIn({ user, onSignOut }: { user: User; onSignOut: () => void }) {
           />
         )}
         {tab === "progress" && <ProgressView onOpen={openPractice} />}
+        {tab === "leaderboard" && <LeaderboardView />}
         {tab === "admin" && user.is_admin && <AdminView me={user} />}
       </main>
     </div>

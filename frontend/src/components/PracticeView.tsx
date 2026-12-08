@@ -282,7 +282,7 @@ function Header({
           {num(p.number)} {p.title}
         </h2>
         <div className="row gap wrap small">
-          <Difficulty value={p.difficulty} />
+          <Difficulty value={p.difficulty} rating={p.rating} />
           <Tags tags={p.tags} />
           <code className="muted">{pr.file}</code>
           <span className={saveStatus === "error" ? "warn-text" : "muted"}>{SAVE_LABEL[saveStatus]}</span>

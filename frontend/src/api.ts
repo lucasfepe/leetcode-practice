@@ -15,6 +15,7 @@ export interface ProblemSummary {
   number: string | null;
   title: string;
   difficulty: string | null;
+  rating?: number | null; // 1-10, from difficulty + acceptance rate
   paid_only: boolean;
   ac_rate: number | null;
   tags: Tag[];
@@ -162,6 +163,7 @@ export interface MyProblem extends Progress {
   title: string;
   number: string | null;
   difficulty: string | null;
+  rating?: number | null;
   tags: Tag[];
 }
 
@@ -170,9 +172,35 @@ export interface Suggestion {
   number: string | null;
   title: string;
   difficulty: string | null;
+  rating?: number | null;
   tags: Tag[];
   score: number;
   reasons: string[];
+}
+
+export interface LeaderRow {
+  user_id: number;
+  username: string;
+  points: number;
+  points_week: number;
+  solved: number;
+  solved_week: number;
+  started: number;
+  first_try: number;
+  hardest: number | null;
+  checks: number;
+  checks_week: number;
+  messages: number;
+  messages_week: number;
+  streak: number;
+  last_active: string | null;
+}
+
+export interface Leaderboard {
+  week_start: string;
+  today: string;
+  rows: LeaderRow[];
+  me: number;
 }
 
 export interface Dashboard {
@@ -278,6 +306,7 @@ export const api = {
     request<{ answers: Record<string, number> }>("POST", `/api/quiz/${id}/answer`, { question, option }),
   submitQuiz: (id: number) => request<PracticeState>("POST", `/api/quiz/${id}/submit`),
   dashboard: () => request<Dashboard>("GET", "/api/dashboard"),
+  leaderboard: () => request<Leaderboard>("GET", "/api/leaderboard"),
   suggest: (refresh = false) =>
     request<{ suggestions: Suggestion[]; error: string | null; learned_patterns: string[] }>(
       "GET",

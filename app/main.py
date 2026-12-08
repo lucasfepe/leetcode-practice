@@ -16,9 +16,10 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTex
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import auth, coach, config, db, generator, runner, slips, suggest
+from . import auth, coach, config, db, generator, leaderboard, runner, slips, suggest
 from .auth import current_admin, current_user
 from .leetcode import LeetCodeClient, LeetCodeError, PaidOnlyError, parse_slug_or_url
+from .rating import with_rating
 
 log = logging.getLogger("uvicorn.error")
 
@@ -91,7 +92,7 @@ def progress_map(conn, uid: int) -> dict:
 
 
 def public_problem(p: dict) -> dict:
-    return {k: v for k, v in p.items() if k not in ("content_html", "owner_id")}
+    return with_rating({k: v for k, v in p.items() if k not in ("content_html", "owner_id")})
 
 
 def fetch_detail(conn, uid: int, slug: str, refresh: bool = False) -> dict:
@@ -368,7 +369,7 @@ def list_problems(difficulty: str | None = None, tag: str | None = None, search:
             client.close()
         status = progress_map(conn, user["id"])
         hidden_paid = sum(q["paid_only"] for q in questions)
-        questions = [{**q, "progress": status.get(q["slug"])} for q in questions if not q["paid_only"]]
+        questions = [{**with_rating(q), "progress": status.get(q["slug"])} for q in questions if not q["paid_only"]]
         return {"source": source, "error": error, "total": total, "hidden_paid": hidden_paid,
                 "questions": questions}
 
@@ -473,10 +474,10 @@ def manual_problem(body: ManualIn, user: dict = Depends(current_user)):
 def my_problems(user: dict = Depends(current_user)):
     with db.connect() as conn:
         rows = conn.execute(
-            """SELECT pr.*, p.title, p.number, p.difficulty, p.tags FROM progress pr
+            """SELECT pr.*, p.title, p.number, p.difficulty, p.ac_rate, p.tags FROM progress pr
                JOIN problems p ON p.slug = pr.slug WHERE pr.user_id = ? ORDER BY pr.updated_at DESC""",
             (user["id"],)).fetchall()
-        return {"problems": [{**dict(r), "tags": json.loads(r["tags"])} for r in rows]}
+        return {"problems": [with_rating({**dict(r), "tags": json.loads(r["tags"])}) for r in rows]}
 
 
 @app.post("/api/practice/{slug}/start")
@@ -706,6 +707,12 @@ def dashboard(user: dict = Depends(current_user)):
         }
 
 
+@app.get("/api/leaderboard")
+def get_leaderboard(user: dict = Depends(current_user)):
+    with db.connect() as conn:
+        return {**leaderboard.board(conn), "me": user["id"]}
+
+
 @app.get("/api/suggest")
 def get_suggestions(refresh: bool = False, user: dict = Depends(current_user)):
     uid = user["id"]
@@ -718,7 +725,7 @@ def get_suggestions(refresh: bool = False, user: dict = Depends(current_user)):
                 error = suggest.refresh_candidates(conn, client, db.get_setting(conn, uid, "learned_patterns") or [])
             finally:
                 client.close()
-        return {"suggestions": suggest.suggest(conn, uid), "error": error,
+        return {"suggestions": [with_rating(x) for x in suggest.suggest(conn, uid)], "error": error,
                 "learned_patterns": db.get_setting(conn, uid, "learned_patterns")}
 
 

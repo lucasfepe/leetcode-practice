@@ -1,9 +1,19 @@
 import { ReactNode } from "react";
 import { Tag } from "../api";
 
-export function Difficulty({ value }: { value: string | null }) {
-  if (!value) return null;
-  return <span className={`diff diff-${value.toLowerCase()}`}>{value}</span>;
+export const RATING_HELP =
+  "Difficulty from 1 to 10. Easy is 1-3, Medium 4-7, Hard 8-10; inside each, a lower LeetCode " +
+  "acceptance rate means a higher number. It's a rough guide, not an exact measure.";
+
+export function Difficulty({ value, rating }: { value: string | null; rating?: number | null }) {
+  if (!value && !rating) return null;
+  const cls = value ? `diff diff-${value.toLowerCase()}` : "diff";
+  return (
+    <span className={cls} title={rating ? RATING_HELP : undefined}>
+      {value}
+      {rating ? <span className="rating"> · {rating}/10</span> : null}
+    </span>
+  );
 }
 
 export function Tags({ tags, max = 6 }: { tags: Tag[]; max?: number }) {

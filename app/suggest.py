@@ -96,6 +96,7 @@ def suggest(conn: db.Conn, user_id: int, limit: int = 5) -> list[dict]:
             score += (p["ac_rate"] - 50) / 100  # slightly prefer friendlier problems
         scored.append({
             "slug": p["slug"], "number": p["number"], "title": p["title"], "difficulty": p["difficulty"],
+            "ac_rate": p.get("ac_rate"),
             "tags": p["tags"], "score": round(score, 3), "reasons": reasons,
         })
     scored.sort(key=lambda s: (-s["score"], int(s["number"] or 99999)))
