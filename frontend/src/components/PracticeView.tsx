@@ -349,6 +349,39 @@ const QUICK = [
   "I think I've finished this stage.",
 ];
 
+function HowItWorks() {
+  return (
+    <div className="guide">
+      <h3>How this works</h3>
+      <ol>
+        <li>
+          <b>Talk it through first.</b> Say hi below. The coach starts at stage 1: solving Example 1 by hand, in plain
+          words. The bar above the chat shows your stage, and you can click a stage to move.
+        </li>
+        <li>
+          <b>Write your plan, then your code,</b> in the <b>Code</b> tab on the right. It saves on its own. The plan goes
+          under <i>Plain-English plan:</i>, and Time and Space go on their own lines.
+        </li>
+        <li>
+          <b>Look at my code</b> (under Send) shows the coach your file as it is right now, in the middle of the
+          conversation. Use it after you write a line or a step. Anything you've typed is sent along with it.
+        </li>
+        <li>
+          <b>Check my file</b> (top right) runs your asserts and asks the coach to go over the results. Use it when you
+          think a version works. You'll see each result in the <b>Check results</b> tab.
+        </li>
+        <li>
+          Stuck? Try <b>Give me multiple choice</b> or <b>I'm confused</b> above the message box.
+        </li>
+        <li>
+          When it passes, fill in <i>Time:</i> and <i>Space:</i> yourself. The coach will check them, or show you how
+          if you're not sure.
+        </li>
+      </ol>
+    </div>
+  );
+}
+
 function Chat({
   state,
   busy,
@@ -363,8 +396,10 @@ function Chat({
   onQuizSubmit: (quizId: number) => Promise<boolean>;
 }) {
   const [text, setText] = useState("");
+  const [showGuide, setShowGuide] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    if (state.messages.length === 0 && !busy) return; // show the "How this works" guide from its top
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [state.messages.length, busy]);
 
@@ -389,11 +424,7 @@ function Chat({
   return (
     <div className="chat">
       <div className="messages">
-        {state.messages.length === 0 && (
-          <div className="muted hint">
-            Say hi to start. The coach begins at stage 1: solve Example 1 by hand, in plain words.
-          </div>
-        )}
+        {(state.messages.length === 0 || showGuide) && <HowItWorks />}
         {state.messages.map((m) => (
           <ChatMessage key={m.id} m={m} onQuizSubmit={onQuizSubmit} busy={busy !== null} />
         ))}
@@ -410,6 +441,11 @@ function Chat({
             {q}
           </button>
         ))}
+        {state.messages.length > 0 && (
+          <button className="chip-btn link" onClick={() => setShowGuide((v) => !v)}>
+            {showGuide ? "Hide how this works" : "How this works"}
+          </button>
+        )}
       </div>
       <div className="composer">
         <textarea

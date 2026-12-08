@@ -116,3 +116,11 @@ def test_rules_keep_look_and_check_in_the_conversation():
     assert "ongoing conversation" in coach.RULES
     msg = coach.check_message("f.py", "x", {"asserts": [], "passed": 0, "failed": 0}, 1)
     assert "what we were just discussing" in msg
+
+
+def test_rules_keep_complexity_for_the_learner():
+    rules = coach.RULES
+    assert "Never state the time or space complexity" in rules
+    assert "remind them to fill in Time: and Space:" in rules
+    assert "give the time and space complexity" not in rules
+    assert '"Look at my code"' in rules and '"Check my file"' in rules

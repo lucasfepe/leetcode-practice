@@ -1,10 +1,14 @@
 import { useEffect, useRef } from "react";
 import { basicSetup } from "codemirror";
 import { EditorView, keymap } from "@codemirror/view";
-import { EditorState } from "@codemirror/state";
+import { Compartment, EditorState } from "@codemirror/state";
 import { indentWithTab } from "@codemirror/commands";
 import { indentUnit } from "@codemirror/language";
 import { python } from "@codemirror/lang-python";
+import { oneDark } from "@codemirror/theme-one-dark";
+import { currentTheme } from "../theme";
+
+const themeFor = () => (currentTheme() === "dark" ? oneDark : []);
 
 interface Props {
   initial: string;
@@ -22,6 +26,7 @@ export default function CodeEditor({ initial, onChange, onSaveShortcut }: Props)
 
   useEffect(() => {
     if (!host.current) return;
+    const themeSlot = new Compartment();
     const view = new EditorView({
       parent: host.current,
       state: EditorState.create({
@@ -29,6 +34,7 @@ export default function CodeEditor({ initial, onChange, onSaveShortcut }: Props)
         extensions: [
           basicSetup,
           python(),
+          themeSlot.of(themeFor()),
           indentUnit.of("    "),
           EditorState.tabSize.of(4),
           keymap.of([
@@ -48,7 +54,13 @@ export default function CodeEditor({ initial, onChange, onSaveShortcut }: Props)
         ],
       }),
     });
-    return () => view.destroy();
+    // Follow the page's light/dark switch (syntax colours included).
+    const watcher = new MutationObserver(() => view.dispatch({ effects: themeSlot.reconfigure(themeFor()) }));
+    watcher.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => {
+      watcher.disconnect();
+      view.destroy();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

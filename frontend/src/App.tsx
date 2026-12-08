@@ -6,6 +6,7 @@ import FindView from "./components/FindView";
 import PracticeView from "./components/PracticeView";
 import ProgressView from "./components/ProgressView";
 import { Spinner } from "./components/common";
+import { useTheme } from "./theme";
 
 type Tab = "practice" | "find" | "progress" | "admin";
 
@@ -107,6 +108,7 @@ function SignedIn({ user, onSignOut }: { user: User; onSignOut: () => void }) {
               </span>
             )
           ) : null}
+          <ThemeToggle />
           <span className="muted">{user.username}</span>
           <button className="link" onClick={signOut}>
             Sign out
@@ -127,5 +129,15 @@ function SignedIn({ user, onSignOut }: { user: User; onSignOut: () => void }) {
         {tab === "admin" && user.is_admin && <AdminView me={user} />}
       </main>
     </div>
+  );
+}
+
+function ThemeToggle() {
+  const [theme, toggle] = useTheme();
+  const next = theme === "dark" ? "light" : "dark";
+  return (
+    <button className="link theme-toggle" onClick={toggle} title={`Switch to ${next} mode`} aria-label={`Switch to ${next} mode`}>
+      {theme === "dark" ? "☀ Light" : "☾ Dark"}
+    </button>
   );
 }
